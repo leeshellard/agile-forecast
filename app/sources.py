@@ -11,6 +11,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from . import config
 
@@ -30,6 +32,11 @@ NESO_DEMAND_UPDATE = "177f6fa4-ae49-4182-81ea-0c6b35f26ca6"
 
 _session = requests.Session()
 _session.headers["User-Agent"] = config.USER_AGENT
+# Octopus's API sometimes answers a normal request with "410 Gone" (or a 5xx) and then works a minute later,
+# which used to fail the whole update run. Retry GETs a few times with a growing wait (2, 4, 8, 16 s).
+_retry = Retry(total=4, backoff_factor=2, status_forcelist=(410, 429, 500, 502, 503, 504),
+               allowed_methods=("GET",), respect_retry_after_header=True, raise_on_status=False)
+_session.mount("https://", HTTPAdapter(max_retries=_retry))
 
 
 def _get(url: str, **params) -> dict | list:
