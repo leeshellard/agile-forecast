@@ -16,6 +16,8 @@ import sys
 import numpy as np
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from . import config, db
 
@@ -38,8 +40,15 @@ def configured() -> bool:
 
 # --------------------------------------------------------------------------- Octopus API
 
+# Octopus sometimes answers with a random "410 Gone" or 5xx that works a minute later - retry (2, 4, 8, 16 s).
+_session = requests.Session()
+_session.mount("https://", HTTPAdapter(max_retries=Retry(
+    total=4, backoff_factor=2, status_forcelist=(410, 429, 500, 502, 503, 504),
+    allowed_methods=("GET",), respect_retry_after_header=True, raise_on_status=False)))
+
+
 def _get(url: str, params: dict | None = None) -> requests.Response:
-    r = requests.get(url, params=params, auth=(config.OCTOPUS_API_KEY, ""), timeout=config.HTTP_TIMEOUT,
+    r = _session.get(url, params=params, auth=(config.OCTOPUS_API_KEY, ""), timeout=config.HTTP_TIMEOUT,
                      headers={"User-Agent": config.USER_AGENT})
     return r
 
